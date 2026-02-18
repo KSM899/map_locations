@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Map - Atyab</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+
+        #map { height: 100vh; width: 100%; }
+
+        /* Sidebar */
+        .sidebar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 340px;
+            height: 100vh;
+            background: #fff;
+            z-index: 1000;
+            box-shadow: 2px 0 12px rgba(0,0,0,0.15);
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.3s ease;
+        }
+        .sidebar.collapsed {
+            transform: translateX(-340px);
+        }
+        .sidebar-toggle {
+            position: absolute;
+            top: 12px;
+            right: -42px;
+            width: 42px;
+            height: 42px;
+            background: #fff;
+            border: none;
+            border-radius: 0 8px 8px 0;
+            box-shadow: 2px 0 8px rgba(0,0,0,0.15);
+            cursor: pointer;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        .sidebar-toggle:hover { background: #f0f0f0; }
+
+        .sidebar-header {
+            padding: 20px;
+            background: linear-gradient(135deg, #1a73e8, #0d47a1);
+            color: white;
+        }
+        .sidebar-header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .sidebar-header .subtitle {
+            font-size: 12px;
+            opacity: 0.85;
+        }
+
+        .stats-bar {
+            display: flex;
+            gap: 8px;
+            padding: 12px 20px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        .stat-item {
+            flex: 1;
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 20px;
+            font-weight: 700;
+            color: #1a73e8;
+        }
+        .stat-label {
+            font-size: 10px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .filter-section {
+            padding: 16px 20px;
+            flex: 1;
+            overflow-y: auto;
+        }
+        .filter-group {
+            margin-bottom: 16px;
+        }
+        .filter-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .filter-group select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1.5px solid #ddd;
+            border-radius: 8px;
+            font-size: 13px;
+            background: #fff;
+            color: #333;
+            cursor: pointer;
+            transition: border-color 0.2s;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23666' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+        }
+        .filter-group select:focus {
+            outline: none;
+            border-color: #1a73e8;
+            box-shadow: 0 0 0 3px rgba(26,115,232,0.15);
+        }
+
+        .search-box {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1.5px solid #ddd;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            transition: border-color 0.2s;
+        }
+        .search-box:focus {
+            outline: none;
+            border-color: #1a73e8;
+            box-shadow: 0 0 0 3px rgba(26,115,232,0.15);
+        }
+
+        .btn-reset {
+            width: 100%;
+            padding: 10px;
+            background: #f44336;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-reset:hover { background: #d32f2f; }
+
+        .customer-list {
+            flex: 1;
+            overflow-y: auto;
+            border-top: 1px solid #e0e0e0;
+        }
+        .customer-list-header {
+            padding: 10px 20px;
+            background: #f8f9fa;
+            font-size: 12px;
+            font-weight: 600;
+            color: #666;
+            border-bottom: 1px solid #e0e0e0;
+            position: sticky;
+            top: 0;
+        }
+        .customer-item {
+            padding: 10px 20px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .customer-item:hover { background: #f0f7ff; }
+        .customer-item .name {
+            font-size: 13px;
+            font-weight: 600;
+            color: #333;
+        }
+        .customer-item .meta {
+            font-size: 11px;
+            color: #888;
+            margin-top: 2px;
+        }
+
+        /* Popup */
+        .leaflet-popup-content-wrapper {
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        }
+        .popup-content h3 {
+            font-size: 15px;
+            color: #1a73e8;
+            margin-bottom: 8px;
+            border-bottom: 2px solid #e8f0fe;
+            padding-bottom: 6px;
+        }
+        .popup-content .info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 3px 0;
+            font-size: 12px;
+        }
+        .popup-content .info-label {
+            color: #666;
+            font-weight: 600;
+        }
+        .popup-content .info-value {
+            color: #333;
+            text-align: right;
+            max-width: 180px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .popup-content .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: 600;
+        }
+        .badge-active { background: #e8f5e9; color: #2e7d32; }
+        .badge-inactive { background: #ffebee; color: #c62828; }
+
+        /* Loading overlay */
+        .loading {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255,255,255,0.95);
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .loading.hidden { display: none; }
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 4px solid #e0e0e0;
+            border-top-color: #1a73e8;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text {
+            margin-top: 16px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        /* Legend */
+        .legend {
+            position: absolute;
+            bottom: 24px;
+            right: 24px;
+            background: white;
+            padding: 12px 16px;
+            border-radius: 10px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+            z-index: 1000;
+            font-size: 12px;
+        }
+        .legend-title {
+            font-weight: 700;
+            margin-bottom: 6px;
+            color: #333;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 4px 0;
+        }
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.8);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <div class="loading-text">Loading customer data...</div>
+    </div>
+
+    <div class="sidebar" id="sidebar">
+        <button class="sidebar-toggle" id="sidebarToggle" title="Toggle sidebar">&#9776;</button>
+
+        <div class="sidebar-header">
+            <h1>Atyab Customer Map</h1>
+            <div class="subtitle">Interactive Territory & Supervisor View</div>
+        </div>
+
+        <div class="stats-bar">
+            <div class="stat-item">
+                <div class="stat-value" id="statTotal">-</div>
+                <div class="stat-label">Total</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="statVisible">-</div>
+                <div class="stat-label">Showing</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="statSupervisors">-</div>
+                <div class="stat-label">Supervisors</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="statTerritories">-</div>
+                <div class="stat-label">Territories</div>
+            </div>
+        </div>
+
+        <div class="filter-section">
+            <input type="text" class="search-box" id="searchBox" placeholder="Search customer name or code...">
+
+            <div class="filter-group">
+                <label>Supervisor</label>
+                <select id="filterSupervisor">
+                    <option value="">All Supervisors</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label>Territory Code</label>
+                <select id="filterTerritory">
+                    <option value="">All Territories</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label>Customer Status</label>
+                <select id="filterStatus">
+                    <option value="">All</option>
+                    <option value="active">Active Only</option>
+                    <option value="inactive">Inactive Only</option>
+                </select>
+            </div>
+
+            <button class="btn-reset" id="btnReset">Reset All Filters</button>
+        </div>
+
+        <div class="customer-list" id="customerList">
+            <div class="customer-list-header" id="listHeader">Customers (0)</div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="legend" id="legend">
+        <div class="legend-title">Supervisors</div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <script>
+        // Supervisor color palette
+        const COLORS = [
+            '#e74c3c', '#3498db', '#2ecc71', '#f39c12', '#9b59b6',
+            '#1abc9c', '#e67e22', '#34495e', '#e91e63', '#00bcd4',
+            '#8bc34a', '#ff5722', '#673ab7', '#009688', '#ffc107',
+            '#795548', '#607d8b', '#ff9800', '#4caf50', '#2196f3'
+        ];
+
+        let map, markerCluster, allCustomers = [], supervisorColors = {};
+        let currentFiltered = [];
+
+        // Init map
+        map = L.map('map', {
+            center: [23.5, 57.5],
+            zoom: 7,
+            zoomControl: false
+        });
+
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+
+        markerCluster = L.markerClusterGroup({
+            chunkedLoading: true,
+            maxClusterRadius: 50,
+            spiderfyOnMaxZoom: true,
+            showCoverageOnHover: false,
+            iconCreateFunction: function(cluster) {
+                const count = cluster.getChildCount();
+                let size = 'small', dim = 36;
+                if (count >= 100) { size = 'large'; dim = 52; }
+                else if (count >= 10) { size = 'medium'; dim = 44; }
+                return L.divIcon({
+                    html: `<div style="
+                        background: rgba(26,115,232,0.85);
+                        color: white;
+                        width: ${dim}px;
+                        height: ${dim}px;
+                        border-radius: 50%;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-weight: 700;
+                        font-size: ${count >= 100 ? 14 : 12}px;
+                        border: 3px solid white;
+                        box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+                    ">${count}</div>`,
+                    className: 'custom-cluster',
+                    iconSize: [dim, dim]
+                });
+            }
+        });
+        map.addLayer(markerCluster);
+
+        function createMarkerIcon(color) {
+            return L.divIcon({
+                html: `<div style="
+                    width: 14px; height: 14px;
+                    background: ${color};
+                    border-radius: 50%;
+                    border: 2.5px solid white;
+                    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+                "></div>`,
+                className: 'custom-marker',
+                iconSize: [14, 14],
+                iconAnchor: [7, 7],
+                popupAnchor: [0, -10]
+            });
+        }
+
+        function popupHTML(c) {
+            const status = c.inactive
+                ? '<span class="badge badge-inactive">Inactive</span>'
+                : '<span class="badge badge-active">Active</span>';
+            return `
+                <div class="popup-content" style="min-width: 240px;">
+                    <h3>${c.customerName} ${status}</h3>
+                    <div class="info-row"><span class="info-label">Code</span><span class="info-value">${c.customerCode}</span></div>
+                    <div class="info-row"><span class="info-label">Territory</span><span class="info-value">${c.territoryCode}</span></div>
+                    <div class="info-row"><span class="info-label">Supervisor</span><span class="info-value">${c.supervisorName}</span></div>
+                    <div class="info-row"><span class="info-label">Salesman</span><span class="info-value">${c.salesmanName}</span></div>
+                    <div class="info-row"><span class="info-label">Type</span><span class="info-value">${c.customerType}</span></div>
+                    ${c.phone ? `<div class="info-row"><span class="info-label">Phone</span><span class="info-value">${c.phone}</span></div>` : ''}
+                    ${c.streetAddress ? `<div class="info-row"><span class="info-label">Address</span><span class="info-value">${c.streetAddress}</span></div>` : ''}
+                    <div class="info-row"><span class="info-label">GPS</span><span class="info-value">${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}</span></div>
+                </div>
+            `;
+        }
+
+        function applyFilters() {
+            const supervisor = document.getElementById('filterSupervisor').value;
+            const territory = document.getElementById('filterTerritory').value;
+            const status = document.getElementById('filterStatus').value;
+            const search = document.getElementById('searchBox').value.toLowerCase().trim();
+
+            currentFiltered = allCustomers.filter(c => {
+                if (supervisor && c.supervisorName !== supervisor) return false;
+                if (territory && c.territoryCode !== territory) return false;
+                if (status === 'active' && c.inactive) return false;
+                if (status === 'inactive' && !c.inactive) return false;
+                if (search) {
+                    const haystack = (c.customerName + ' ' + c.customerCode + ' ' + c.salesmanName).toLowerCase();
+                    if (!haystack.includes(search)) return false;
+                }
+                return true;
+            });
+
+            renderMarkers(currentFiltered);
+            renderList(currentFiltered);
+            document.getElementById('statVisible').textContent = currentFiltered.length.toLocaleString();
+
+            // Update territory dropdown based on selected supervisor
+            if (supervisor && !territory) {
+                updateTerritoryOptions(supervisor);
+            }
+        }
+
+        function updateTerritoryOptions(supervisor) {
+            const select = document.getElementById('filterTerritory');
+            const currentVal = select.value;
+            const territories = [...new Set(
+                allCustomers
+                    .filter(c => !supervisor || c.supervisorName === supervisor)
+                    .map(c => c.territoryCode)
+                    .filter(Boolean)
+            )].sort();
+
+            select.innerHTML = '<option value="">All Territories</option>';
+            territories.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t;
+                opt.textContent = t;
+                if (t === currentVal) opt.selected = true;
+                select.appendChild(opt);
+            });
+        }
+
+        function renderMarkers(customers) {
+            markerCluster.clearLayers();
+            const markers = [];
+            customers.forEach(c => {
+                const color = supervisorColors[c.supervisorName] || '#666';
+                const marker = L.marker([c.lat, c.lng], { icon: createMarkerIcon(color) });
+                marker.bindPopup(popupHTML(c), { maxWidth: 300 });
+                marker._customerData = c;
+                markers.push(marker);
+            });
+            markerCluster.addLayers(markers);
+
+            // Fit bounds if we have markers
+            if (markers.length > 0) {
+                const group = L.featureGroup(markers);
+                map.fitBounds(group.getBounds().pad(0.1));
+            }
+        }
+
+        function renderList(customers) {
+            const list = document.getElementById('customerList');
+            const header = document.getElementById('listHeader');
+            header.textContent = `Customers (${customers.length.toLocaleString()})`;
+
+            // Only render first 200 for performance
+            const display = customers.slice(0, 200);
+            const html = display.map(c => `
+                <div class="customer-item" data-lat="${c.lat}" data-lng="${c.lng}" onclick="flyToCustomer(${c.lat}, ${c.lng}, '${c.customerCode.replace(/'/g, "\\'")}')">
+                    <div class="name">${c.customerName}</div>
+                    <div class="meta">${c.customerCode} | ${c.territoryCode} | ${c.supervisorName.split('-').slice(1).join('-').trim() || c.supervisorName}</div>
+                </div>
+            `).join('');
+
+            // Remove old items but keep header
+            const items = list.querySelectorAll('.customer-item');
+            items.forEach(i => i.remove());
+            header.insertAdjacentHTML('afterend', html);
+
+            if (customers.length > 200) {
+                header.insertAdjacentHTML('beforeend', ` <span style="font-weight:normal; color:#999;">(showing first 200)</span>`);
+            }
+        }
+
+        function flyToCustomer(lat, lng, code) {
+            map.flyTo([lat, lng], 16, { duration: 1 });
+            // Open popup of matching marker
+            markerCluster.eachLayer(layer => {
+                if (layer._customerData && layer._customerData.customerCode === code) {
+                    setTimeout(() => layer.openPopup(), 800);
+                }
+            });
+        }
+
+        function buildLegend(supervisors) {
+            const legend = document.getElementById('legend');
+            supervisors.forEach(s => {
+                const shortName = s.split('-').slice(1).join('-').trim() || s;
+                const div = document.createElement('div');
+                div.className = 'legend-item';
+                div.innerHTML = `<div class="legend-dot" style="background: ${supervisorColors[s]};"></div><span>${shortName}</span>`;
+                legend.appendChild(div);
+            });
+        }
+
+        // Load data
+        fetch('data.json')
+            .then(r => r.json())
+            .then(data => {
+                allCustomers = data.customers;
+
+                // Assign colors to supervisors
+                data.supervisors.forEach((s, i) => {
+                    supervisorColors[s] = COLORS[i % COLORS.length];
+                });
+
+                // Populate filter dropdowns
+                const supSelect = document.getElementById('filterSupervisor');
+                data.supervisors.forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s;
+                    const shortName = s.split('-').slice(1).join('-').trim() || s;
+                    opt.textContent = shortName;
+                    supSelect.appendChild(opt);
+                });
+
+                const terSelect = document.getElementById('filterTerritory');
+                data.territories.forEach(t => {
+                    const opt = document.createElement('option');
+                    opt.value = t;
+                    opt.textContent = t;
+                    terSelect.appendChild(opt);
+                });
+
+                // Stats
+                document.getElementById('statTotal').textContent = data.totalCount.toLocaleString();
+                document.getElementById('statSupervisors').textContent = data.supervisors.length;
+                document.getElementById('statTerritories').textContent = data.territories.length;
+
+                buildLegend(data.supervisors);
+                applyFilters();
+
+                document.getElementById('loading').classList.add('hidden');
+            })
+            .catch(err => {
+                document.getElementById('loading').innerHTML = `
+                    <div style="color: #c62828; font-size: 16px;">Error loading data: ${err.message}</div>
+                    <div style="color: #666; font-size: 13px; margin-top: 8px;">Make sure data.json is in the same directory.</div>
+                `;
+            });
+
+        // Event listeners
+        document.getElementById('filterSupervisor').addEventListener('change', () => {
+            updateTerritoryOptions(document.getElementById('filterSupervisor').value);
+            applyFilters();
+        });
+        document.getElementById('filterTerritory').addEventListener('change', applyFilters);
+        document.getElementById('filterStatus').addEventListener('change', applyFilters);
+        document.getElementById('searchBox').addEventListener('input', applyFilters);
+
+        document.getElementById('btnReset').addEventListener('click', () => {
+            document.getElementById('filterSupervisor').value = '';
+            document.getElementById('filterTerritory').value = '';
+            document.getElementById('filterStatus').value = '';
+            document.getElementById('searchBox').value = '';
+            updateTerritoryOptions('');
+            applyFilters();
+        });
+
+        document.getElementById('sidebarToggle').addEventListener('click', () => {
+            document.getElementById('sidebar').classList.toggle('collapsed');
+        });
+    </script>
+</body>
+</html>
